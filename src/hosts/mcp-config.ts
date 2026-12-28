@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import type { PlannedWrite } from './plan.js';
 import { readJsonObject, type ConfigWrite } from './config-write.js';
-import { trailOnPath, type Brand } from '../brand.js';
+import { commandOnPath, trailOnPath, type Brand } from '../brand.js';
 
 /** MCP registration reports the same write-result record every installer does. */
 export type McpWrite = ConfigWrite;
@@ -49,9 +49,11 @@ export interface McpTarget extends PlannedWrite {
 const NPX_LAUNCH = { command: 'npx', args: ['-y', '@nanonets/graft', 'mcp'] };
 const BIN_LAUNCH = { command: 'graft', args: ['mcp'] };
 // The same server under trail's name, for a repo that uses trail: its tools are
-// `trail_*` (and it still answers `graft_*`).
+// `trail_*` (and it still answers `graft_*`). When `trail-godot` is installed,
+// prefer it so Godot files (.gd, .gdshader, .tscn, .tres, project.godot) are indexed.
 const TRAIL_NPX_LAUNCH = { command: 'npx', args: ['-y', '@trailhq/trail-code', 'mcp'] };
 const TRAIL_BIN_LAUNCH = { command: 'trail', args: ['mcp'] };
+const TRAIL_GODOT_BIN_LAUNCH = { command: 'trail-godot', args: ['mcp'] };
 
 function graftOnPath(): boolean {
   const r = spawnSync('graft', ['--version'], { stdio: 'ignore', timeout: 5000, windowsHide: true });
@@ -70,7 +72,10 @@ export function serverEntry(opts: { onPath?: boolean; brand?: 'graft' | 'trail' 
   const trail = opts.brand === 'trail';
   const forced = process.env.GRAFT_MCP_NPX;
   if (forced !== undefined && forced !== '' && forced !== '0' && forced !== 'false') return trail ? TRAIL_NPX_LAUNCH : NPX_LAUNCH;
-  if (trail) return (opts.onPath ?? trailOnPath()) ? TRAIL_BIN_LAUNCH : TRAIL_NPX_LAUNCH;
+  if (trail) {
+    if (opts.onPath === undefined && commandOnPath('trail-godot')) return TRAIL_GODOT_BIN_LAUNCH;
+    return (opts.onPath ?? trailOnPath()) ? TRAIL_BIN_LAUNCH : TRAIL_NPX_LAUNCH;
+  }
   return (opts.onPath ?? graftOnPath()) ? BIN_LAUNCH : NPX_LAUNCH;
 }
 

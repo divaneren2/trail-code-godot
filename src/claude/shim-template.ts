@@ -64,8 +64,8 @@ const dir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 // The same code ships as @trailhq/trail-code and as @nanonets/graft, its old name;
 // either one answers, and the newer wins. @trailhq/trail is what builds from
 // source were called before the package was published.
-const PKGS = ['@trailhq/trail-code', '@nanonets/graft', '@trailhq/trail'];
-const BINS = process.platform === 'win32' ? ['trail.cmd', 'graft.cmd'] : ['trail', 'graft'];
+const PKGS = ['trail-godot', '@trailhq/trail-code', '@nanonets/graft', '@trailhq/trail'];
+const BINS = process.platform === 'win32' ? ['trail-godot.cmd', 'trail.cmd', 'graft.cmd'] : ['trail-godot', 'trail', 'graft'];
 
 // The dist/claude dir this machine's last init ran from, kept in the trail home
 // rather than in this committed file. Only a file we own and no one else can

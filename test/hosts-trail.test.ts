@@ -66,15 +66,16 @@ test('trail spelling: renamed commands, the name in prose, the code map folder m
   assert.equal(trailSpelling('`graft/` holds it, unlike .claude/skills/graft/ or @nanonets/graft/x'), '`.trail/cache/` holds it, unlike .claude/skills/graft/ or @nanonets/graft/x');
 });
 
-test('the instruction text under trail names trail commands only; under graft it is what it was', () => {
+test('the instruction text under trail names trail-godot commands only; under graft it is what it was', () => {
   const trail = instructionBody('trail');
   assert.match(trail, /^## Trail — repo context graph/);
-  assert.match(trail, /`trail ask "<your question>" --source`/);
-  assert.match(trail, /`trail grep "<literal>"`/);
-  assert.match(trail, /`trail callers <symbol>`/);
+  assert.match(trail, /`trail-godot ask "<your question>" --source`/);
+  assert.match(trail, /`trail-godot grep "<literal>"`/);
+  assert.match(trail, /`trail-godot callers <symbol>`/);
+  assert.match(trail, /### Godot Engine \(`trail-godot`\)/);
   assert.match(trail, /`\.trail\/cache\/INDEX\.md`/, 'under trail the code map is in .trail/cache/');
   assert.doesNotMatch(trail, GRAFT_COMMAND);
-  assert.match(cursorRule('trail'), /^---\ndescription: Use the Trail context graph in \.trail\/cache\/ before exploring source\nalwaysApply: true\n---\n## Trail/);
+  assert.match(cursorRule('trail'), /^---\ndescription: Use the trail-godot context graph in \.trail\/cache\/ before exploring source\nalwaysApply: true\n---\n## Trail/);
   assert.equal(instructionBody('graft'), instructionBody());
   assert.match(instructionBody(), /^## Graft — repo context graph/);
 });
@@ -84,9 +85,9 @@ test('under trail, AGENTS.md says where the learnings are and how to save one; g
   const trail = instructionBody('trail');
   assert.match(trail, /### Learnings/);
   assert.match(trail, /`\.trail\/learnings\/`/);
-  assert.match(trail, /`trail note --title "/);
+  assert.match(trail, /`trail-godot note --title "/);
   assert.match(trail, /--personal/);
-  assert.match(trail, /`trail check`/);
+  assert.match(trail, /`trail-godot check`/);
   assert.doesNotMatch(trail, GRAFT_COMMAND);
   assert.doesNotMatch(instructionBody(), /learning/i);
 });
@@ -108,11 +109,11 @@ test('trail init for every agent: trail-named files, trail commands, a trail ser
     join('.grok', 'skills', 'trail', 'SKILL.md'),
   ]) assert.ok(files.includes(rel), `${rel} written`);
 
-  // Every instruction file tells the agent to run trail, never graft.
+  // Every instruction file tells the agent to run trail-godot, never graft.
   for (const host of HOSTS) {
     const text = readFileSync(join(repo, hostRelPath(host, 'trail')), 'utf8');
     assert.doesNotMatch(text, GRAFT_COMMAND, `${host.id} names a graft command`);
-    assert.match(text, /\btrail (ask|grep)\b/, `${host.id} names trail's`);
+    assert.match(text, /\btrail-godot (ask|grep)\b/, `${host.id} names trail-godot's`);
   }
   const agents = readFileSync(join(repo, 'AGENTS.md'), 'utf8');
   assert.equal(agents.split(TRAIL_MARKERS.start).length - 1, 1, 'one block, shared by three hosts');
