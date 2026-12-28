@@ -17,7 +17,10 @@ import { toPosixPath } from "../util/paths.js";
 import type { EdgeV1, Kind, NodeV1, Relation } from "./types.js";
 import { languageOf, type RawEdge } from "./extract.js";
 import { genericLangOf } from "./generic.js";
+import { resolveGodotImport, type GodotProject } from "./godot.js";
 import { resolveTsAlias, type TsPathConfig } from "./ts-paths.js";
+
+const GODOT_EXT = /\.(gd|gdshader|gdshaderinc|tscn|tres)$/i;
 
 const IMPORT_EXTS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".py"];
 /** C/C++ source + header extensions, for resolving `#include` targets. */
@@ -87,6 +90,7 @@ const FAMILIES: ReadonlyArray<readonly string[]> = [
   ["typescript", "tsx"],
   ["java", "kotlin", "scala", "clojure"],
   ["c", "cpp"],
+  ["gdscript", "godot_resource"],
 ];
 const FAMILY_OF = new Map<string, string>();
 for (const group of FAMILIES) for (const lang of group) FAMILY_OF.set(lang, group[0]);
@@ -130,6 +134,9 @@ export interface ResolveOptions {
   /** Compiled TS/JS path aliases. They are scoped to config directories and
    * resolve only when a candidate is present in this graph. */
   tsAliases?: TsPathConfig[];
+  /** Discovered Godot projects (`project.godot`), enabling `res://` import
+   * resolution and autoload singleton member/call resolution. */
+  godotProjects?: GodotProject[];
 }
 
 export function resolveEdges(
@@ -143,6 +150,8 @@ export function resolveEdges(
   // Owner-qualified method index: "Owner.method" → candidate method nodes, for
   // typed member-call resolution (recvType + name → a specific class's method).
   const ownerMethod = new Map<string, NodeV1[]>();
+  // Owner-qualified member index (all kinds) for Godot autoload/class constant & signal references.
+  const ownerMember = new Map<string, NodeV1[]>();
   // Go package resolution: dir (posix) → its `.go` file node ids, for import mapping.
   const goFilesByDir = new Map<string, string[]>();
   // Java package resolution: a file's package-path suffix (`com/acme/Foo.java`) → its
@@ -209,6 +218,27 @@ export function resolveEdges(
       const owner = n.owner ?? ownerFromMethodId(n.id);
       if (owner) push(ownerMethod, `${owner}.${n.name}`, n);
     }
+    if (n.owner) push(ownerMember, `${n.owner}.${n.name}`, n);
+  }
+
+  // Index Godot autoload singletons under their configured singleton name so
+  // `GameManager.add_gold()` and `GameManager.stats_changed` resolve directly to
+  // the autoload script even when that script has no `class_name`.
+  if (opts.godotProjects?.length) {
+    for (const proj of opts.godotProjects) {
+      for (const [singleton, scriptPath] of Object.entries(proj.autoloads)) {
+        const fileMap = perFileName.get(scriptPath);
+        if (!fileMap) continue;
+        for (const list of fileMap.values()) {
+          for (const n of list) {
+            if (n.kind === "function" || n.kind === "method") {
+              push(ownerMethod, `${singleton}.${n.name}`, n);
+            }
+            push(ownerMember, `${singleton}.${n.name}`, n);
+          }
+        }
+      }
+    }
   }
 
   // classParents: class/interface name → its declared base-class names, from raw
@@ -269,7 +299,9 @@ export function resolveEdges(
                   ? resolvePhpUse(e.specifier, phpFilesBySuffix)
                   : e.file.endsWith(".gleam")
                     ? resolveGleamImport(e.specifier, gleamFilesBySuffix)
-                    : resolveImport(e.specifier, e.file, byId, opts.tsAliases);
+                    : GODOT_EXT.test(e.file)
+                      ? resolveGodotImport(e.specifier, e.file, byId, opts.godotProjects ?? [])
+                      : resolveImport(e.specifier, e.file, byId, opts.tsAliases);
       add(e.source, target, "imports", "extracted");
     } else if (e.relation === "extends" || e.relation === "implements") {
       // `implements` also resolves to a `trait` — PHP models trait composition
@@ -283,7 +315,12 @@ export function resolveEdges(
       // an unresolved base is usually an external/imported type — keep the name.
       add(e.source, hit?.id ?? e.name!, e.relation, hit?.confidence ?? "inferred");
     } else if (e.relation === "references" && e.name) {
-      if (e.specifier) {
+      if (e.viaMember && e.recvType) {
+        const hit = resolveTypedMember(e.recvType, e.name, e.file, ownerMember, classParents, classTraits);
+        if (hit && hit !== "ambiguous" && hit.id !== e.source) {
+          add(e.source, hit.id, "references", hit.confidence);
+        }
+      } else if (e.specifier) {
         // A named import gives both halves needed for sound resolution: the module
         // it came from and the exported name. Resolve inside that file only, so a
         // same-named symbol elsewhere in the repo cannot become a false edge.
@@ -291,7 +328,9 @@ export function resolveEdges(
           ? resolvePhpUse(e.specifier, phpFilesBySuffix)
           : e.file.endsWith(".gleam")
             ? resolveGleamImport(e.specifier, gleamFilesBySuffix)
-            : resolveImport(e.specifier, e.file, byId, opts.tsAliases);
+            : GODOT_EXT.test(e.file)
+              ? resolveGodotImport(e.specifier, e.file, byId, opts.godotProjects ?? [])
+              : resolveImport(e.specifier, e.file, byId, opts.tsAliases);
         if (!byId.has(targetFile)) continue; // external or unresolved module
         const candidates = narrowGleamByKind(perFileName.get(targetFile)?.get(e.name) ?? [], e.file, TYPE_KINDS);
         if (candidates.length === 1) add(e.source, candidates[0].id, "references", "extracted");
@@ -322,7 +361,9 @@ export function resolveEdges(
         // to a type-like definition, drop-rather-than-guess, never a self-loop. Gated on
         // generic origin so depth-tier references (which always carry a specifier) are
         // provably untouched.
-        const refKinds: Kind[] = ["class", "interface", "struct", "enum", "type", "module"];
+        const refKinds: Kind[] = e.file.endsWith(".gd")
+          ? ["class", "interface", "struct", "enum", "type", "module", "constant", "variable"]
+          : ["class", "interface", "struct", "enum", "type", "module"];
         const hit = resolveName(e.name, e.file, refKinds, perFileName, globalName);
         if (hit && hit.id !== e.source) add(e.source, hit.id, "references", hit.confidence);
       }
@@ -333,6 +374,15 @@ export function resolveEdges(
       // alone. A module that is not an in-repo file is the stdlib or a hex
       // dependency: there is nothing to point at, and its labels (`map`, `try`,
       // `new`) collide with in-repo names constantly, so the call drops.
+      if (e.specifier && GODOT_EXT.test(e.file)) {
+        const targetFile = resolveGodotImport(e.specifier, e.file, byId, opts.godotProjects ?? []);
+        if (!byId.has(targetFile)) continue;
+        const candidates = (perFileName.get(targetFile)?.get(e.name!) ?? []).filter((n) =>
+          CALLABLE_KINDS.includes(n.kind),
+        );
+        if (candidates.length === 1) add(e.source, candidates[0].id, "calls", "extracted");
+        continue;
+      }
       if (e.specifier && e.file.endsWith(".gleam")) {
         const targetFile = resolveGleamImport(e.specifier, gleamFilesBySuffix);
         if (!byId.has(targetFile)) continue;
@@ -430,9 +480,12 @@ export function resolveEdges(
         }
         if (inModule.length > 1) continue;
       }
-      let hit = EX_EXT.test(e.file)
-        ? resolveLocalName(e.name!, e.file, callKinds, perFileName)
-        : resolveName(e.name!, e.file, callKinds, perFileName, globalName);
+      // GDScript has no cross-file free-function namespace: a bare call is always a
+      // method on this script or an engine builtin, never another file's method.
+      let hit =
+        EX_EXT.test(e.file) || e.file.endsWith(".gd")
+          ? resolveLocalName(e.name!, e.file, callKinds, perFileName)
+          : resolveName(e.name!, e.file, callKinds, perFileName, globalName);
       // Python is the Java case without the `new` to mark it: `Widget()` is an
       // ordinary call node, so a constructor edge dies against the function-only
       // index. Java can widen to types outright; Python has free functions, so

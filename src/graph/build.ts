@@ -36,6 +36,7 @@ import { writeFingerprint } from "./fingerprint.js";
 import { seedGraph, type SeedResult } from "./seed.js";
 import { filterByOnlyDirs, listSourceStats, normalizeExtensions } from "./source-files.js";
 import { resolveEdges, type GoModule } from "./resolve.js";
+import { readGodotProjects } from "./godot.js";
 import { readTsAliases } from "./ts-paths.js";
 import { enrichGraph, type EnrichStats } from "./enrich.js";
 import { readGraph, writeGraph, wiringPath } from "./write.js";
@@ -369,6 +370,7 @@ export async function buildGraph(
   const edges = resolveEdges(nodes, rawEdges, {
     goModules: readGoModules(root, repoFiles),
     tsAliases: readTsAliases(root, repoFiles),
+    godotProjects: readGodotProjects(root, repoFiles),
   });
 
   // Guard 5 (minimum-substance): node counts aren't known until nodes are

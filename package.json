@@ -1,8 +1,13 @@
 {
-  "name": "@nanonets/graft",
-  "version": "0.33.0",
-  "description": "Build a repo's context graph as a folder of linked markdown files: a local, regenerable cache that every query keeps in sync with your code.",
+  "name": "trail-godot",
+  "version": "0.33.0-godot.1",
+  "description": "Trail-Code adapted for Godot Engine: indexes GDScript, GDShader, .tscn scenes, .tres resources, project.godot autoloads, and res:// imports into a local code graph for AI coding agents.",
   "keywords": [
+    "godot",
+    "gdscript",
+    "gdshader",
+    "tscn",
+    "tres",
     "mcp",
     "mcp-server",
     "model-context-protocol",
@@ -14,6 +19,7 @@
     "context",
     "codebase",
     "llm",
+    "trail",
     "graft"
   ],
   "license": "MIT",
@@ -39,7 +45,8 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "graft": "dist/bin/graft.js"
+    "trail-godot": "./dist/bin/trail.js",
+    "graft-godot": "./dist/bin/graft.js"
   },
   "files": [
     "dist",

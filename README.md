@@ -33,6 +33,36 @@ Trail-code puts every decision your Claude Code sessions need from you in one in
 
 ---
 
+## Godot Edition (`trail-godot`)
+
+This repository extends [Trail-Code](https://github.com/trailhq/Trail-Code) with first-class static indexing for **Godot Engine** projects using the bundled tree-sitter WASM grammars (no native compilation required):
+
+| File type | What gets indexed |
+|---|---|
+| `project.godot` | Project scope marker, `[autoload]` singletons, `run/main_scene` |
+| `.gd` (GDScript) | `class_name`, inner `class`, `func`/`method`, `enum`, `signal`, `const`, top-level `var`, `extends`, `preload`/`load`/`ResourceLoader.load` `res://` imports, autoload calls & signal/const refs, typed member calls, signal `emit`/`connect`/`emit_signal` |
+| `.gdshader`, `.gdshaderinc` | `uniform`, `varying`, `struct`, functions, calls, `#include` (`res://` and relative) |
+| `.tscn`, `.tres` | `ext_resource` script/scene/shader/resource imports, `script_class` refs, root/scripted/instanced nodes, `[connection]` signal→method call edges |
+
+Install locally from this repo:
+
+```bash
+npm install
+npm run build
+npm install -g .
+```
+
+Then run `trail-godot` inside any Godot project:
+
+```bash
+trail-godot build .
+trail-godot map .
+trail-godot ask "how does crop harvesting work"
+trail-godot callers GameManager.add_gold
+```
+
+---
+
 ## What changes for you
 
 | Without Trail-code | With Trail-code |

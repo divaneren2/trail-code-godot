@@ -25,6 +25,7 @@ import { contentHash } from "../util/id.js";
 import type { Kind, NodeV1 } from "./types.js";
 import type { ExtractResult, Language, RawEdge } from "./extract.js";
 import { webTreeSitter } from "./wasm-runtime.js";
+import { extractGdscript, extractGdshader, extractGodotResource } from "./godot.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -66,6 +67,9 @@ export const GENERIC_LANGS: readonly GenericLang[] = [
   { name: "powershell", exts: [".ps1", ".psm1"], wasm: "powershell" },
   { name: "julia", exts: [".jl"], wasm: "julia" },
   { name: "glsl", exts: [".glsl"], wasm: "glsl" }, // #293; gdscript is #299
+  { name: "gdscript", exts: [".gd"], wasm: "gdscript" },
+  { name: "gdshader", exts: [".gdshader", ".gdshaderinc"], wasm: "gdshader" },
+  { name: "godot_resource", exts: [".tscn", ".tres"], wasm: "godot_resource" },
   { name: "bash", exts: [".sh", ".bash"], wasm: "bash" },
 ];
 
@@ -362,6 +366,10 @@ function extractFromTree(
     defs.push({ id, startIndex: whole.startIndex, endIndex: whole.endIndex });
   };
 
+  if (langName === "godot_resource") {
+    extractGodotResource(root, rel, nodes, rawEdges);
+    return { nodes, rawEdges };
+  }
   if (entry.query) {
     tagsExtract(entry.query, root, rel, mkDef, defs, rawEdges, langName);
   } else {
@@ -375,6 +383,8 @@ function extractFromTree(
   else if (langName === "php") extractPhpUses(root, rel, rawEdges);
   else if (langName === "gleam") extractGleamModules(root, rel, defs, rawEdges);
   else if (langName === "elixir") extractElixir(root, rel, nodes, defs, rawEdges);
+  else if (langName === "gdscript") extractGdscript(root, rel, nodes, defs, rawEdges);
+  else if (langName === "gdshader") extractGdshader(root, rel, rawEdges);
   return { nodes, rawEdges };
 }
 
