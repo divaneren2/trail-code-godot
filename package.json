@@ -92,7 +92,7 @@
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/d3-force": "^3.0.10",
-    "@types/node": "^26.1.0",
+    "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "d3-force": "^3.0.0",
     "esbuild": "^0.28.1",
